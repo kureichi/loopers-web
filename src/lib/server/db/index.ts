@@ -6,5 +6,5 @@ mongoose.connect(MONGODB_CONNECTION_URI);
 export const db = mongoose.connection;
 
 export function getClient() {
-	return mongoose.connection.getClient().db(DB_NAME);
+    return mongoose.connection.getClient().db(DB_NAME);
 }

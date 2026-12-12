@@ -1,4 +1,4 @@
 export interface SubscriptionRequest {
-	userId: string;
-	subscription: PushSubscription;
+    userId: string;
+    subscription: PushSubscription;
 }

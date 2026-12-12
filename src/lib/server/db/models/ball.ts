@@ -1,22 +1,22 @@
 import mongoose, { Model, model, Schema, type InferSchemaType } from 'mongoose';
 
 const ballSchema = new Schema({
-	userId: {
-		type: String,
-		required: true
-	},
-	count: {
-		type: Number,
-		required: true
-	},
-	updatedAt: {
-		type: Date,
-		required: true
-	},
-	createdAt: {
-		type: Date,
-		default: Date.now()
-	}
+    userId: {
+        type: String,
+        required: true
+    },
+    count: {
+        type: Number,
+        required: true
+    },
+    updatedAt: {
+        type: Date,
+        required: true
+    },
+    createdAt: {
+        type: Date,
+        default: Date.now()
+    }
 });
 
 type BallI = InferSchemaType<typeof ballSchema>;
