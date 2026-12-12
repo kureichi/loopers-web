@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { ThemeProps } from '#lib/types/ThemeProps.ts';
-    import { enhance, type SubmitFunction } from '$app/forms';
+    import { enhance } from '$app/forms';
     import { untrack } from 'svelte';
     let pushLoading = $state(false);
     let now = $state(new Date());
@@ -121,17 +121,6 @@
             submitSearch();
         }
     }
-
-    const handleSubmit: SubmitFunction = () => {
-        return async ({ result, update }) => {
-            await update();
-
-            if (result.type === 'success') {
-                pushLoading = false;
-                console.log('Test');
-            }
-        };
-    };
 </script>
 
 <form class="hidden" action="?/submitSearch" method="post">
