@@ -5,8 +5,8 @@ const ballSchema = new Schema({
         type: String,
         required: true
     },
-    count: {
-        type: Number,
+    countEncrypted: {
+        type: String,
         required: true
     },
     updatedAt: {

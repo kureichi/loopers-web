@@ -4,6 +4,8 @@ import { auth } from '#lib/server/auth.ts';
 import Ball from '#lib/server/db/models/ball.ts';
 import { isYesterday } from '#lib/utils.js';
 import SearchHistory from '#lib/server/db/models/searchHistory.ts';
+import { decryptText, encryptText } from '#lib/server/crypto.ts';
+import { toSafeInt } from '#lib/utils/number.ts';
 
 export const load: PageServerLoad = async (event) => {
     if (!event.locals.user) {
@@ -14,14 +16,21 @@ export const load: PageServerLoad = async (event) => {
 
     const fetchData = async () => {
         let ball = await Ball.findOne({ userId: event.locals.user?.id }).lean();
-        if (!ball) {
-            const newBall = await Ball.create({
-                userId: event.locals.user?.id,
-                count: 0,
-                updatedAt: now
-            });
+        let count: number | null;
 
-            ball = newBall.toObject();
+        try {
+            if (!ball) throw new Error('Ball is null');
+            count = toSafeInt(decryptText(ball.countEncrypted));
+            if (count === null) throw new Error('Count is null');
+        } catch {
+            ball = (
+                await Ball.create({
+                    userId: event.locals.user?.id,
+                    countEncrypted: encryptText('0'),
+                    updatedAt: now
+                })
+            ).toObject();
+            count = toSafeInt(decryptText(ball.countEncrypted));
         }
 
         let searchHistory = await SearchHistory.findOne({ userId: event.locals.user?.id }).lean();
@@ -36,7 +45,8 @@ export const load: PageServerLoad = async (event) => {
         return {
             ball: {
                 ...ball,
-                _id: ball._id.toString()
+                _id: ball._id.toString(),
+                count
             },
             isClaimed: !isYesterday(ball.updatedAt, now),
             searchHistory: {
@@ -62,7 +72,16 @@ export const actions: Actions = {
     },
     push: async (event) => {
         const ball = await Ball.findOne({ userId: event.locals.user?.id }).lean();
-        if (!ball) return redirect(302, '?/signOut');
+        let count: number | null;
+
+        try {
+            if (!ball) throw new Error('Ball is empty');
+            count = toSafeInt(decryptText(ball.countEncrypted));
+            if (count === null) throw new Error('Count is null');
+        } catch {
+            return redirect(302, '?/signOut');
+        }
+
         if (!isYesterday(ball.updatedAt, new Date())) {
             return redirect(403, '/');
         }
@@ -70,25 +89,8 @@ export const actions: Actions = {
         await Ball.updateOne(
             { userId: event.locals.user?.id },
             {
-                count: ball?.count + 1,
+                countEncrypted: encryptText(`${count + 1}`),
                 updatedAt: new Date()
-            }
-        );
-
-        return {
-            success: true
-        };
-    },
-    reset: async (event) => {
-        const ball = await Ball.findOne({ userId: event.locals.user?.id }).lean();
-        if (!ball) return redirect(302, '?/signOut');
-
-        await Ball.updateOne(
-            { userId: event.locals.user?.id },
-            {
-                count: 0,
-                updatedAt: new Date(),
-                createdAt: new Date()
             }
         );
 
