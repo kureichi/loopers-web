@@ -22,5 +22,8 @@ export const variables = defineEnvVars({
     PUBLIC_VAPID_KEY: {
         public: true
     },
-    PRIVATE_VAPID_KEY: {}
+    PRIVATE_VAPID_KEY: {},
+    SECRET_KEY: {
+        description: 'Crypto 32 bytes key'
+    }
 });
