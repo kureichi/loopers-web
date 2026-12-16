@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { auth } from '#lib/server/auth.ts';
 import Ball from '#lib/server/db/models/ball.ts';
@@ -6,6 +6,7 @@ import { isYesterday } from '#lib/utils.js';
 import SearchHistory from '#lib/server/db/models/searchHistory.ts';
 import { decryptText, encryptText } from '#lib/server/crypto.ts';
 import { toSafeInt } from '#lib/utils/number.ts';
+import { findOrCreate } from '#lib/server/db/helper.ts';
 
 export const load: PageServerLoad = async (event) => {
     if (!event.locals.user) {
@@ -15,37 +16,35 @@ export const load: PageServerLoad = async (event) => {
     const now = new Date();
 
     const fetchData = async () => {
-        let ball = await Ball.findOne({ userId: event.locals.user?.id }).lean();
-        let count: number | null;
+        const ball = await findOrCreate(
+            Ball,
+            { userId: event.locals.user?.id },
+            { countEncrypted: encryptText('0'), updatedAt: now }
+        );
+        let count: number | null = null;
 
         try {
-            if (!ball) throw new Error('Ball is null');
             count = toSafeInt(decryptText(ball.countEncrypted));
-            if (count === null) throw new Error('Count is null');
-        } catch {
-            ball = (
-                await Ball.create({
-                    userId: event.locals.user?.id,
-                    countEncrypted: encryptText('0'),
-                    updatedAt: now
-                })
-            ).toObject();
+        } catch (error) {
+            console.error('Decryption failed, resetting count to 0', error);
+        }
+
+        if (count === null) {
+            ball.countEncrypted = encryptText('0');
+            await ball.save();
             count = toSafeInt(decryptText(ball.countEncrypted));
         }
 
-        let searchHistory = await SearchHistory.findOne({ userId: event.locals.user?.id }).lean();
-        if (!searchHistory) {
-            const newSearchHistory = await SearchHistory.create({
-                userId: event.locals.user?.id
-            });
+        const ballObject = ball.toObject();
 
-            searchHistory = newSearchHistory.toObject();
-        }
+        const searchHistory = (
+            await findOrCreate(SearchHistory, { userId: event.locals.user?.id })
+        ).toObject();
 
         return {
             ball: {
-                ...ball,
-                _id: ball._id.toString(),
+                ...ballObject,
+                _id: ballObject._id.toString(),
                 count
             },
             isClaimed: !isYesterday(ball.updatedAt, now),
@@ -71,40 +70,32 @@ export const actions: Actions = {
         return redirect(302, '/login');
     },
     push: async (event) => {
-        const ball = await Ball.findOne({ userId: event.locals.user?.id }).lean();
-        let count: number | null;
-
-        try {
-            if (!ball) throw new Error('Ball is empty');
-            count = toSafeInt(decryptText(ball.countEncrypted));
-            if (count === null) throw new Error('Count is null');
-        } catch {
-            return redirect(302, '?/signOut');
-        }
+        const now = new Date();
+        const ball = await findOrCreate(
+            Ball,
+            { userId: event.locals.user?.id },
+            { countEncrypted: encryptText('0'), updatedAt: now }
+        );
+        const count = toSafeInt(decryptText(ball.countEncrypted));
+        if (count === null) return fail(400, 'Please refresh the page.');
 
         if (!isYesterday(ball.updatedAt, new Date())) {
-            return redirect(403, '/');
+            return fail(400, 'Come back tomorrow');
         }
 
-        await Ball.updateOne(
-            { userId: event.locals.user?.id },
-            {
-                countEncrypted: encryptText(`${count + 1}`),
-                updatedAt: new Date()
-            }
-        );
+        ball.countEncrypted = encryptText(`${count + 1}`);
+        await ball.save();
 
         return {
             success: true
         };
     },
     submitSearch: async (event) => {
-        const searchHistory = await SearchHistory.findOne({ userId: event.locals.user?.id }).lean();
-        if (!searchHistory) return redirect(302, '?/signOut');
+        const searchHistory = await findOrCreate(SearchHistory, { userId: event.locals.user?.id });
 
         const formData = await event.request.formData();
         const query = String(formData.get('query') || '').trim();
-        if (!query) return redirect(302, '/');
+        if (!query) return fail(400, 'Query must filled');
 
         const done = () => {
             return redirect(302, `https://www.google.com/search?q=${encodeURIComponent(query)}`, {
@@ -112,16 +103,10 @@ export const actions: Actions = {
             });
         };
 
-        if (searchHistory.history.includes(query)) {
-            return done();
-        }
+        if (searchHistory.history.includes(query)) return done();
 
-        await SearchHistory.updateOne(
-            { userId: event.locals.user?.id },
-            {
-                history: [query, ...searchHistory.history]
-            }
-        );
+        searchHistory.history = [query, ...searchHistory.history];
+        await searchHistory.save();
 
         return done();
     }
