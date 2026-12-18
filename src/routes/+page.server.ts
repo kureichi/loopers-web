@@ -79,11 +79,12 @@ export const actions: Actions = {
         const count = toSafeInt(decryptText(ball.countEncrypted));
         if (count === null) return fail(400, 'Please refresh the page.');
 
-        if (!isYesterday(ball.updatedAt, new Date())) {
+        if (!isYesterday(ball.updatedAt, now)) {
             return fail(400, 'Come back tomorrow');
         }
 
         ball.countEncrypted = encryptText(`${count + 1}`);
+        ball.updatedAt = now;
         await ball.save();
 
         return {
